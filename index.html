@@ -1280,6 +1280,7 @@
 
     function endGame(reason) {
       state.gameOver = true;
+      renderBoard();
       Sound.win();
       const s = computeScores();
 

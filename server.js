@@ -1,5 +1,6 @@
 const express = require('express');
 const http = require('http');
+const path = require('path');
 const cors = require('cors');
 const { Server } = require('socket.io');
 const { AccessToken } = require('livekit-server-sdk');
@@ -7,6 +8,11 @@ const { AccessToken } = require('livekit-server-sdk');
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use(express.static(__dirname));
+
+app.get('/', (_req, res) => {
+  res.sendFile(path.join(__dirname, 'kinlami.html'));
+});
 
 const server = http.createServer(app);
 const io = new Server(server, {

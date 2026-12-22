@@ -1157,13 +1157,26 @@
             const el = track.attach();
             el.autoplay = true;
             el.playsInline = true;
+            el.muted = false;
+            el.volume = 1.0;
             document.body.appendChild(el);
+            el.play().catch((err) => {
+              console.warn('Audio autoplay blocked:', err);
+              showToast('Click anywhere on the page to enable voice audio.');
+              const unlock = () => {
+                el.play().catch(() => {});
+                if (livekitRoom) livekitRoom.startAudio().catch(() => {});
+                document.removeEventListener('click', unlock);
+              };
+              document.addEventListener('click', unlock);
+            });
           }
         });
         room.on(window.LivekitClient.RoomEvent.TrackUnsubscribed, (track) => {
           track.detach().forEach((el) => el.remove());
         });
         await room.connect(data.url, data.token);
+        await room.startAudio().catch(() => {});
         await room.localParticipant.setMicrophoneEnabled(true);
         livekitRoom = room;
         showToast('Joined voice chat!');

@@ -191,8 +191,8 @@
       background: #0f172a;
       border: 2px solid transparent;
       font-weight: 700;
-      min-width: 260px;
-      flex: 1 1 260px;
+      min-width: 130px;
+      flex: 0 1 130px;
     }
     .score-pill .dot {
       margin-right: 0;
@@ -365,11 +365,11 @@
       <p id="lobbySubtitle">Waiting for players...</p>
     </div>
     <div class="seat">
-      <span><span id="seat1Dot" class="dot dot-r"></span><strong id="seat1Name">Seat 1</strong></span>
+      <span><strong id="seat1Name">Seat 1</strong></span>
       <span id="seat1Role" style="color:var(--muted);font-size:0.82rem;">Host</span>
     </div>
     <div class="seat">
-      <span><span id="seat2Dot" class="dot dot-b"></span><strong id="seat2Name">Waiting for player...</strong></span>
+      <span><strong id="seat2Name">Waiting for player...</strong></span>
       <span id="seat2Role" style="color:var(--muted);font-size:0.82rem;">AI fallback</span>
     </div>
     <div class="timer-box">
@@ -770,17 +770,13 @@
       if (host) {
         els.seat1Name.textContent = host.name;
         els.seat1Role.textContent = host.color === 'R' ? 'Red (Moves 1st)' : 'Black (Moves 2nd)';
-        els.seat1Dot.className = `dot ${host.color === 'R' ? 'dot-r' : 'dot-b'}`;
       }
       if (guest) {
         els.seat2Name.textContent = guest.name;
         els.seat2Role.textContent = guest.color === 'R' ? 'Red (Moves 1st)' : 'Black (Moves 2nd)';
-        els.seat2Dot.className = `dot ${guest.color === 'R' ? 'dot-r' : 'dot-b'}`;
       } else {
         els.seat2Name.textContent = 'Waiting for player...';
         els.seat2Role.textContent = 'AI Bot fallback';
-        const otherColor = (host && host.color === 'R') ? 'b' : 'r';
-        els.seat2Dot.className = `dot dot-${otherColor}`;
       }
     }
 

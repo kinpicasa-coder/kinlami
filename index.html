@@ -949,12 +949,6 @@
       }
     });
 
-    els.voiceBtn.addEventListener('click', () => {
-      state.voiceOn = !state.voiceOn;
-      els.voiceBtn.textContent = state.voiceOn ? 'Voice: On' : 'Voice: Off';
-      showToast(state.voiceOn ? 'Voice enabled (LiveKit hook ready).' : 'Voice muted.');
-    });
-
     // ---------- LiveKit Voice Integration ----------
     let livekitRoom = null;
 

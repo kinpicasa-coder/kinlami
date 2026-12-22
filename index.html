@@ -469,16 +469,25 @@
     const NetworkHooks = {
       socket: null,
       socketConnected: false,
+      pendingJoin: null,
       ensureSocket() {
         try {
           if (this.socket || typeof io === 'undefined') return this.socket;
-          this.socket = io({ timeout: 2500, reconnectionAttempts: 2 });
-          this.socket.on('connect', () => { this.socketConnected = true; });
+          this.socket = io({ timeout: 4000, reconnectionAttempts: 3 });
+          this.socket.on('connect', () => {
+            this.socketConnected = true;
+            if (this.pendingJoin) {
+              const payload = this.pendingJoin;
+              this.pendingJoin = null;
+              this.socket.emit('join_table', payload);
+            }
+          });
           this.socket.on('disconnect', () => { this.socketConnected = false; });
           this.socket.on('connect_error', () => {
             this.socketConnected = false;
-            showToast('Server offline — using local mode.', 'info');
-            if (state.tableId && !els.loginView.classList.contains('hidden')) {
+            if (this.pendingJoin) {
+              this.pendingJoin = null;
+              showToast('Server offline — using local mode.', 'info');
               state.opponentType = 'waiting';
               state.opponentName = 'Waiting for player...';
               enterLobby();
@@ -545,7 +554,12 @@
       connectTable(tableId, playerName, isSuperUser, boardType, password) {
         const s = this.ensureSocket();
         if (!s) return false;
-        s.emit('join_table', { tableId, playerName, isSuperUser, boardType, password });
+        const payload = { tableId, playerName, isSuperUser, boardType, password };
+        if (this.socketConnected) {
+          s.emit('join_table', payload);
+        } else {
+          this.pendingJoin = payload;
+        }
         return true;
       },
       emitStartNow(tableId, layout) {

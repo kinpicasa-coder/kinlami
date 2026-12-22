@@ -128,24 +128,25 @@ io.on('connection', (socket) => {
       socket.emit('join_error', { message: 'Incorrect password. Access denied.' });
       return;
     }
-    const validId = /^(770[0-9]|7710)$/.test(String(tableId));
+    const cleanId = String(tableId || '').trim().toLowerCase().replace(/su$/, '');
+    const validId = /^(770[0-9]|7710)$/.test(cleanId);
     if (!validId) {
       socket.emit('join_error', { message: 'Invalid table number (7700–7710).' });
       return;
     }
 
-    const table = getOrCreateTable(String(tableId));
+    const table = getOrCreateTable(cleanId);
 
     if (isSuperUser && table.suSocketId && table.suSocketId !== socket.id) {
-      socket.emit('join_error', { message: `Table ${tableId} already has a Super User.` });
+      socket.emit('join_error', { message: `Table ${cleanId} already has a Super User.` });
       return;
     }
     if (!isSuperUser && table.playerSocketId && table.playerSocketId !== socket.id) {
-      socket.emit('join_error', { message: `Table ${tableId} already has a second player.` });
+      socket.emit('join_error', { message: `Table ${cleanId} already has a second player.` });
       return;
     }
 
-    activeTableId = String(tableId);
+    activeTableId = cleanId;
     socket.join(activeTableId);
 
     const color = isSuperUser
@@ -170,7 +171,8 @@ io.on('connection', (socket) => {
   });
 
   socket.on('start_now', ({ tableId, layout }) => {
-    const table = tables[String(tableId)];
+    const cleanId = String(tableId || '').trim().toLowerCase().replace(/su$/, '');
+    const table = tables[cleanId];
     if (!table || socket.id !== table.suSocketId) return;
     stopTableTimer(table);
     table.started = true;
@@ -186,7 +188,8 @@ io.on('connection', (socket) => {
   });
 
   socket.on('place_marble', ({ tableId, r, c, color }) => {
-    const table = tables[String(tableId)];
+    const cleanId = String(tableId || '').trim().toLowerCase().replace(/su$/, '');
+    const table = tables[cleanId];
     if (!table || !table.started) return;
     table.moves.push({ r, c, color });
     table.turn = color === 'R' ? 'B' : 'R';
@@ -194,7 +197,8 @@ io.on('connection', (socket) => {
   });
 
   socket.on('rematch_request', ({ tableId, layout }) => {
-    const table = tables[String(tableId)];
+    const cleanId = String(tableId || '').trim().toLowerCase().replace(/su$/, '');
+    const table = tables[cleanId];
     if (!table) return;
     table.firstPlayerColor = table.firstPlayerColor === 'R' ? 'B' : 'R';
     for (const p of Object.values(table.players)) {

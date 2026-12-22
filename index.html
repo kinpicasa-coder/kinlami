@@ -3,559 +3,772 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kinlami — Multiplayer Strategy Table</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <title>Kinlami — Tabletop Strategy</title>
   <script src="/socket.io/socket.io.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.5.8/dist/livekit-client.umd.min.js"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #f59e0b;
+      --red: #ef4444;
+      --red-dark: #991b1b;
+      --black: #111827;
+      --wood-1: #d6a972;
+      --wood-2: #b9854c;
+      --wood-border: #6f4518;
+      --legal: #22c55e;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background: radial-gradient(circle at top, #1e293b 0%, #0f172a 60%, #020617 100%);
-      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, #0b1120 100%);
+      color: var(--text);
       min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       overflow-x: hidden;
     }
-    .board-frame {
-      background: linear-gradient(145deg, #2b1d12, #1a110a);
-      border: 2px solid #5c3d24;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+
+    .hidden { display: none !important; }
+
+    /* ---------- Toast ---------- */
+    #toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e293b;
+      border: 1px solid #475569;
+      color: #f8fafc;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      z-index: 2000;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
     }
-    .wood-panel {
-      background: linear-gradient(145deg, #c99a67, #a67443);
-      border: 2px solid #6b4523;
+    #toast.error { background: #7f1d1d; border-color: #ef4444; }
+
+    /* ---------- Login / Lobby Cards ---------- */
+    .card {
+      width: min(440px, 92vw);
+      margin-top: 8vh;
+      background: rgba(30, 41, 59, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: var(--radius);
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+    }
+
+    .brand {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .brand h1 {
+      font-size: 2rem;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+    }
+    .brand p { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    .field input, .field select {
+      width: 100%;
+      padding: 11px 12px;
       border-radius: 10px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 8px rgba(0, 0, 0, 0.45);
-      transition: filter 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
     }
-    .wood-panel.alt {
-      background: linear-gradient(145deg, #b88450, #8f5f34);
-    }
-    .wood-panel.locked {
-      filter: brightness(0.45) saturate(0.5);
-      border-color: #3f2814;
-    }
-    .wood-panel.owner-R {
-      border-color: #ef4444;
-      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    }
-    .wood-panel.owner-B {
-      border-color: #94a3b8;
-      box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-    }
-    .hole-cell {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
+    .field input:focus, .field select:focus { border-color: var(--accent); }
+
+    .btn {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 700;
       cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease;
     }
-    .hole-socket {
-      width: 72%;
-      height: 72%;
-      border-radius: 9999px;
-      background: radial-gradient(circle at 35% 35%, #3a2312, #1c1008 75%);
-      box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.18);
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); color: #0f172a; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); }
+    .btn-sm { width: auto; padding: 7px 14px; font-size: 0.82rem; border-radius: 8px; }
+    .btn-active { background: #16a34a; color: #fff; }
+
+    .error-msg {
+      color: #fca5a5;
+      font-size: 0.85rem;
+      margin-top: 10px;
+      min-height: 1.2em;
+      text-align: center;
+    }
+
+    /* ---------- Lobby ---------- */
+    .seat {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      margin-bottom: 10px;
+    }
+    .dot {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      margin-right: 8px;
+      vertical-align: middle;
+    }
+    .dot-r { background: var(--red); box-shadow: 0 0 8px rgba(239, 68, 68, 0.6); }
+    .dot-b { background: #111827; border: 2px solid #94a3b8; }
+
+    .timer-box {
+      text-align: center;
+      margin: 16px 0;
+      padding: 12px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .timer-box .time { font-size: 1.7rem; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+
+    /* ---------- Game Header & Board ---------- */
+    #gameScreen {
+      width: 100%;
+      max-width: 960px;
+      padding: 12px 16px 96px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hud {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+    }
+
+    .score-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 2px solid transparent;
+      font-weight: 700;
+    }
+    .score-pill.active-turn { border-color: var(--accent); box-shadow: 0 0 14px rgba(245, 158, 11, 0.3); }
+    .score-num { font-size: 1.25rem; color: var(--accent); }
+    .marbles-left { font-size: 0.78rem; color: var(--muted); font-weight: 500; }
+
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    /* ---------- Layered Board (Aligned Grid) ---------- */
+    .board-wrap {
+      position: relative;
+      padding: 14px;
+      background: #0b1120;
+      border-radius: 18px;
+      border: 1px solid #334155;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    .board-stage {
+      position: relative;
+      --cell: 54px;
+      width: calc(var(--cols) * var(--cell));
+      height: calc(var(--rows) * var(--cell));
+    }
+
+    @media (max-width: 600px) {
+      .board-stage { --cell: 36px; }
+    }
+
+    /* Layer 1: Wood panels (locked shading only affects this layer) */
+    #panelsLayer {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
+
+    .panel-bg {
+      position: absolute;
+      background: linear-gradient(145deg, var(--wood-1), var(--wood-2));
+      border: 2px solid var(--wood-border);
+      border-radius: 10px;
+      box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.25), 0 4px 10px rgba(0, 0, 0, 0.45);
+      transition: filter 0.2s ease, box-shadow 0.2s ease;
+    }
+    .panel-bg.locked {
+      filter: brightness(0.55) saturate(0.7);
+    }
+    .panel-bg.owner-r { box-shadow: inset 0 0 0 3px var(--red), 0 4px 10px rgba(0, 0, 0, 0.45); }
+    .panel-bg.owner-b { box-shadow: inset 0 0 0 3px #0f172a, 0 4px 10px rgba(0, 0, 0, 0.45); }
+
+    /* Layer 2: Uniform CSS Grid for perfectly aligned holes & marbles */
+    #holesLayer {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(var(--cols), var(--cell));
+      grid-template-rows: repeat(var(--rows), var(--cell));
+    }
+
+    .cell {
+      width: var(--cell);
+      height: var(--cell);
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: transform 0.12s ease, box-shadow 0.15s ease;
+      cursor: pointer;
+      position: relative;
     }
-    .hole-cell.legal-hint .hole-socket {
-      box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.6), 0 0 0 3px rgba(250, 204, 21, 0.85), 0 0 12px rgba(250, 204, 21, 0.55);
+    .cell.empty-gap { pointer-events: none; }
+
+    .hole {
+      width: 68%;
+      height: 68%;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #3f2710, #1a0f05);
+      box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.85), 0 1px 1px rgba(255, 255, 255, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: box-shadow 0.15s ease;
     }
-    .hole-cell.legal-hint:hover .hole-socket {
-      transform: scale(1.08);
+
+    .cell.legal-hint .hole {
+      box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.7), 0 0 0 3px rgba(34, 197, 94, 0.85);
     }
+
     .marble {
       width: 92%;
       height: 92%;
-      border-radius: 9999px;
+      border-radius: 50%;
       position: relative;
-      z-index: 2;
+      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.6);
     }
-    .marble-R {
-      background: radial-gradient(circle at 32% 28%, #ff8a8a, #dc2626 48%, #7f1d1d 100%);
-      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.65), inset 0 -3px 6px rgba(0, 0, 0, 0.35);
+    .marble-r {
+      background: radial-gradient(circle at 32% 28%, #ff8a8a, #ef4444 45%, #7f1d1d 100%);
     }
-    .marble-B {
-      background: radial-gradient(circle at 32% 28%, #64748b, #1e293b 45%, #020617 100%);
-      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.75), inset 0 -3px 6px rgba(0, 0, 0, 0.45);
+    .marble-b {
+      background: radial-gradient(circle at 32% 28%, #64748b, #1e293b 40%, #020617 100%);
     }
-    .last-move-ring {
-      box-shadow: 0 0 0 3px #facc15, 0 0 14px rgba(250, 204, 21, 0.75) !important;
+    .cell.last-move .marble {
+      box-shadow: 0 0 0 3px #facc15, 0 4px 12px rgba(250, 204, 21, 0.65);
     }
-    @keyframes popIn {
-      0% { transform: scale(0.4); opacity: 0; }
-      75% { transform: scale(1.08); opacity: 1; }
-      100% { transform: scale(1); opacity: 1; }
+
+    /* ---------- CC Caption Bar ---------- */
+    #ccBox {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(640px, 92vw);
+      max-height: 90px;
+      overflow-y: auto;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid #475569;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.86rem;
+      z-index: 900;
     }
-    .animate-pop {
-      animation: popIn 0.2s ease-out forwards;
+    .cc-line { margin-bottom: 3px; }
+    .cc-speaker { color: var(--accent); font-weight: 700; margin-right: 6px; }
+
+    /* ---------- Non-Blocking Winner Banner ---------- */
+    #winnerBanner {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(680px, 94vw);
+      background: rgba(15, 23, 42, 0.96);
+      border: 2px solid var(--accent);
+      border-radius: 14px;
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.75);
+      z-index: 1000;
     }
+    #winnerTitle { font-size: 1.05rem; font-weight: 800; color: var(--accent); }
+    #winnerSub { font-size: 0.86rem; color: var(--muted); }
   </style>
 </head>
-<body class="flex flex-col items-center justify-center p-3 sm:p-6">
+<body>
 
-  <!-- Toast Notification -->
-  <div id="toast" class="fixed top-4 right-4 z-50 hidden max-w-sm rounded-xl border border-slate-600 bg-slate-900/95 px-4 py-3 text-sm font-medium text-white shadow-2xl backdrop-blur"></div>
+  <div id="toast" class="hidden"></div>
 
-  <!-- LOGIN VIEW -->
-  <section id="loginView" class="w-full max-w-md rounded-2xl border border-slate-700/80 bg-slate-900/85 p-6 sm:p-8 shadow-2xl backdrop-blur">
-    <div class="mb-6 text-center">
-      <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-red-500 to-amber-600 text-2xl font-extrabold shadow-lg">K</div>
-      <h1 class="text-2xl font-extrabold tracking-tight text-white">Kinlami</h1>
-      <p class="mt-1 text-sm text-slate-400">Tables 7700–7710 • Append <span class="font-mono text-amber-400">su</span> for host</p>
+  <!-- LOGIN SCREEN -->
+  <div id="loginScreen" class="card">
+    <div class="brand">
+      <h1>KINLAMI</h1>
+      <p>Tables 7700 – 7710 • 2-Player Marble Control</p>
     </div>
-
-    <form id="loginForm" class="space-y-4">
-      <div>
-        <label class="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-400">Player Name</label>
-        <input id="playerNameInput" type="text" required maxlength="18" placeholder="e.g. Alex"
-          class="w-full rounded-xl border border-slate-700 bg-slate-800/90 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
+    <form id="loginForm">
+      <div class="field">
+        <label for="playerName">Player Name</label>
+        <input id="playerName" type="text" placeholder="Enter your name" required />
       </div>
-
-      <div>
-        <label class="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-400">Table Number</label>
-        <input id="tableIdInput" type="text" required placeholder="7700su or 7700"
-          class="w-full rounded-xl border border-slate-700 bg-slate-800/90 px-4 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
+      <div class="field">
+        <label for="tableInput">Table Number (add <code>su</code> for Super User host)</label>
+        <input id="tableInput" type="text" placeholder="e.g. 7700su or 7700" required />
       </div>
-
-      <div>
-        <label class="mb-1 block text-xs font-semibold uppercase tracking-wider text-slate-400">Password</label>
-        <input id="passwordInput" type="password" required placeholder="Enter table password"
-          class="w-full rounded-xl border border-slate-700 bg-slate-800/90 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30" />
+      <div class="field" id="boardTypeField">
+        <label for="boardType">Board Type (Super User)</label>
+        <select id="boardType">
+          <option value="square">Square (8 × 8)</option>
+          <option value="random">Random (max 10 × 10)</option>
+        </select>
       </div>
-
-      <div id="boardTypeWrap" class="hidden rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
-        <p class="mb-2 text-xs font-semibold uppercase tracking-wider text-amber-300">Super User Board Type</p>
-        <div class="grid grid-cols-2 gap-2">
-          <label class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm font-medium">
-            <input type="radio" name="boardType" value="square" checked class="accent-amber-500" />
-            Square (8×8)
-          </label>
-          <label class="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm font-medium">
-            <input type="radio" name="boardType" value="random" class="accent-amber-500" />
-            Random (≤10×10)
-          </label>
-        </div>
+      <div class="field">
+        <label for="tablePassword">Password</label>
+        <input id="tablePassword" type="password" placeholder="Enter table password" required />
       </div>
-
-      <p id="loginError" class="hidden rounded-lg bg-red-500/15 px-3 py-2 text-xs font-medium text-red-300"></p>
-
-      <button type="submit"
-        class="w-full rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 py-3 text-sm font-bold text-slate-950 shadow-lg transition hover:brightness-110 active:scale-[0.98]">
-        Enter Table
-      </button>
+      <button type="submit" class="btn btn-primary">Enter Table</button>
+      <div id="loginError" class="error-msg"></div>
     </form>
-  </section>
+  </div>
 
-  <!-- LOBBY VIEW -->
-  <section id="lobbyView" class="hidden w-full max-w-lg rounded-2xl border border-slate-700/80 bg-slate-900/90 p-6 sm:p-8 shadow-2xl backdrop-blur">
-    <div class="flex items-center justify-between border-b border-slate-800 pb-4">
-      <div>
-        <h2 class="text-xl font-extrabold text-white">Table <span id="lobbyTableId" class="font-mono text-amber-400">7700</span></h2>
-        <p class="text-xs text-slate-400">Board: <span id="lobbyBoardType" class="font-semibold uppercase text-slate-200">Square</span></p>
-      </div>
-      <div class="rounded-xl border border-slate-700 bg-slate-800 px-3 py-1.5 text-center">
-        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Auto-Start</div>
-        <div id="lobbyTimer" class="font-mono text-lg font-bold text-amber-400">05:00</div>
-      </div>
+  <!-- LOBBY SCREEN -->
+  <div id="lobbyScreen" class="card hidden">
+    <div class="brand">
+      <h1 id="lobbyTitle">TABLE 7700</h1>
+      <p id="lobbySubtitle">Waiting for players...</p>
     </div>
-
-    <div class="my-5 grid grid-cols-2 gap-3">
-      <div class="rounded-xl border border-slate-700 bg-slate-800/70 p-4 text-center">
-        <div class="text-xs font-semibold uppercase text-slate-400">Seat 1 (Host)</div>
-        <div id="seat1Name" class="mt-1 truncate text-base font-bold text-white">—</div>
-        <div id="seat1Color" class="mt-1 text-xs font-medium text-amber-300">—</div>
-      </div>
-      <div class="rounded-xl border border-slate-700 bg-slate-800/70 p-4 text-center">
-        <div class="text-xs font-semibold uppercase text-slate-400">Seat 2</div>
-        <div id="seat2Name" class="mt-1 truncate text-base font-bold text-slate-300">Waiting...</div>
-        <div id="seat2Color" class="mt-1 text-xs font-medium text-slate-400">—</div>
-      </div>
+    <div class="seat">
+      <span><span id="seat1Dot" class="dot dot-r"></span><strong id="seat1Name">Seat 1</strong></span>
+      <span id="seat1Role" style="color:var(--muted);font-size:0.82rem;">Host</span>
     </div>
-
-    <div class="flex flex-wrap items-center justify-center gap-3">
-      <button id="startNowBtn" type="button"
-        class="hidden flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 px-5 py-3 text-sm font-bold text-slate-950 shadow-lg transition hover:brightness-110">
-        Start Now
-      </button>
-      <p id="waitingHint" class="hidden w-full text-center text-xs text-slate-400">Waiting for host to start the game...</p>
+    <div class="seat">
+      <span><span id="seat2Dot" class="dot dot-b"></span><strong id="seat2Name">Waiting for player...</strong></span>
+      <span id="seat2Role" style="color:var(--muted);font-size:0.82rem;">AI fallback</span>
     </div>
-  </section>
-
-  <!-- GAME VIEW -->
-  <section id="gameView" class="hidden w-full max-w-4xl flex-col items-center gap-3 pb-28">
-    <!-- Top HUD -->
-    <div class="flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-700/80 bg-slate-900/90 px-4 py-3 shadow-xl">
-      <div class="flex items-center gap-3">
-        <span class="rounded-lg bg-slate-800 px-2.5 py-1 font-mono text-xs font-bold text-amber-400">T<span id="hudTableId">7700</span></span>
-        <div id="turnBadge" class="rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white shadow">Red's Turn</div>
-      </div>
-
-      <div class="flex items-center gap-4">
-        <div class="flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-950/40 px-3 py-1.5">
-          <span class="h-3.5 w-3.5 rounded-full bg-red-500 shadow"></span>
-          <span id="hudNameR" class="max-w-[90px] truncate text-xs font-semibold text-red-200">Red</span>
-          <span id="scoreR" class="font-mono text-base font-extrabold text-white">0</span>
-          <span class="text-[11px] text-red-300/80">(<span id="leftR">28</span>)</span>
-        </div>
-        <div class="flex items-center gap-2 rounded-xl border border-slate-500/40 bg-slate-800/80 px-3 py-1.5">
-          <span class="h-3.5 w-3.5 rounded-full border border-slate-400 bg-slate-950 shadow"></span>
-          <span id="hudNameB" class="max-w-[90px] truncate text-xs font-semibold text-slate-200">Black</span>
-          <span id="scoreB" class="font-mono text-base font-extrabold text-white">0</span>
-          <span class="text-[11px] text-slate-400">(<span id="leftB">28</span>)</span>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-2">
-        <button id="voiceBtn" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">Voice: Off</button>
-        <button id="ccBtn" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700">CC: Off</button>
-      </div>
+    <div class="timer-box">
+      <div style="font-size:0.8rem;color:var(--muted);">Auto-start countdown</div>
+      <div id="countdownText" class="time">05:00</div>
     </div>
-
-    <!-- CC Bar -->
-    <div id="ccBox" class="hidden w-full rounded-xl border border-slate-700 bg-slate-950/90 px-4 py-2 text-xs text-amber-200 shadow-inner">
-      <span class="font-bold text-slate-400">CC:</span> <span id="ccText">Closed captions ready.</span>
-    </div>
-
-    <!-- Board Container -->
-    <div class="board-frame w-full max-w-[600px] rounded-2xl p-2 sm:p-3">
-      <div id="boardWrap" class="relative w-full aspect-square select-none">
-        <div id="panelsLayer" class="pointer-events-none absolute inset-0"></div>
-        <div id="holesLayer" class="absolute inset-0 grid"></div>
-      </div>
-    </div>
-
-    <p class="text-center text-xs text-slate-400">
-      Place in the same row or column as the last marble, excluding the last 2 panels played.
+    <button id="startNowBtn" class="btn btn-primary hidden">Start Now</button>
+    <p id="waitingNote" style="text-align:center;color:var(--muted);font-size:0.85rem;margin-top:8px;">
+      Waiting for Super User to start the game...
     </p>
-  </section>
+  </div>
 
-  <!-- Non-blocking Bottom Winner Banner -->
-  <div id="winnerBanner" class="fixed bottom-4 left-1/2 z-40 hidden w-[94%] max-w-xl -translate-x-1/2 items-center justify-between gap-4 rounded-2xl border border-amber-400/70 bg-slate-900/95 px-5 py-3.5 shadow-2xl backdrop-blur">
-    <div>
-      <div id="winnerTitle" class="text-base font-extrabold text-amber-400">Game Over</div>
-      <div id="winnerScores" class="text-xs font-medium text-slate-200">Red 0 — Black 0</div>
+  <!-- GAME SCREEN -->
+  <div id="gameScreen" class="hidden">
+    <div class="hud">
+      <div id="pillR" class="score-pill">
+        <span class="dot dot-r"></span>
+        <div>
+          <div id="nameR">Red</div>
+          <div id="leftR" class="marbles-left">28 marbles</div>
+        </div>
+        <div id="scoreR" class="score-num">0</div>
+      </div>
+
+      <div class="controls">
+        <button id="voiceBtn" class="btn btn-secondary btn-sm">Voice: Off</button>
+        <button id="ccBtn" class="btn btn-secondary btn-sm">CC: Off</button>
+      </div>
+
+      <div id="pillB" class="score-pill">
+        <div id="scoreB" class="score-num">0</div>
+        <div style="text-align:right;">
+          <div id="nameB">Black</div>
+          <div id="leftB" class="marbles-left">28 marbles</div>
+        </div>
+        <span class="dot dot-b"></span>
+      </div>
     </div>
-    <button id="rematchBtn" type="button"
-      class="shrink-0 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg transition hover:brightness-110">
-      Rematch
-    </button>
+
+    <div class="board-wrap">
+      <div id="boardStage" class="board-stage">
+        <div id="panelsLayer"></div>
+        <div id="holesLayer"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIVE CC CAPTION BAR -->
+  <div id="ccBox" class="hidden"></div>
+
+  <!-- NON-BLOCKING WINNER BANNER -->
+  <div id="winnerBanner" class="hidden">
+    <div>
+      <div id="winnerTitle">Game Over</div>
+      <div id="winnerSub">Final Score</div>
+    </div>
+    <button id="rematchBtn" class="btn btn-primary btn-sm">Rematch</button>
   </div>
 
   <script>
-    // ---------- Web Audio Sound Effects ----------
-    const Sound = {
+    // ---------- Audio ----------
+    const AudioFX = {
       ctx: null,
       ensure() {
         if (!this.ctx) {
           const AC = window.AudioContext || window.webkitAudioContext;
           if (AC) this.ctx = new AC();
         }
-        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        return this.ctx;
       },
-      place(isRed) {
+      tone(freq, dur, type = 'sine', vol = 0.12) {
         try {
-          this.ensure();
-          if (!this.ctx) return;
-          const o = this.ctx.createOscillator();
-          const g = this.ctx.createGain();
-          o.type = 'triangle';
-          o.frequency.setValueAtTime(isRed ? 520 : 390, this.ctx.currentTime);
-          o.frequency.exponentialRampToValueAtTime(140, this.ctx.currentTime + 0.08);
-          g.gain.setValueAtTime(0.2, this.ctx.currentTime);
-          g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.09);
-          o.connect(g).connect(this.ctx.destination);
-          o.start();
-          o.stop(this.ctx.currentTime + 0.1);
+          const ctx = this.ensure();
+          if (!ctx) return;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(vol, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + dur);
         } catch (_) {}
       },
-      reject() {
-        try {
-          this.ensure();
-          if (!this.ctx) return;
-          const o = this.ctx.createOscillator();
-          const g = this.ctx.createGain();
-          o.type = 'sawtooth';
-          o.frequency.setValueAtTime(180, this.ctx.currentTime);
-          o.frequency.setValueAtTime(135, this.ctx.currentTime + 0.08);
-          g.gain.setValueAtTime(0.16, this.ctx.currentTime);
-          g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.22);
-          o.connect(g).connect(this.ctx.destination);
-          o.start();
-          o.stop(this.ctx.currentTime + 0.23);
-        } catch (_) {}
+      place() { this.tone(420, 0.09, 'triangle', 0.16); },
+      reject() { this.tone(160, 0.22, 'sawtooth', 0.14); },
+      win() {
+        this.tone(523.25, 0.15, 'triangle', 0.12);
+        setTimeout(() => this.tone(659.25, 0.15, 'triangle', 0.12), 140);
+        setTimeout(() => this.tone(783.99, 0.28, 'triangle', 0.14), 280);
       }
     };
 
-    // ---------- Application State ----------
+    // ---------- Constants & State ----------
+    const TABLE_PASSWORD = 'constance';
+    const SQUARE_PRESET = [
+      { id: 0, r: 0, c: 0, h: 2, w: 3 }, { id: 1, r: 0, c: 3, h: 2, w: 2 }, { id: 2, r: 0, c: 5, h: 1, w: 3 },
+      { id: 3, r: 1, c: 5, h: 1, w: 3 }, { id: 4, r: 2, c: 0, h: 2, w: 2 }, { id: 5, r: 2, c: 2, h: 3, w: 1 },
+      { id: 6, r: 2, c: 3, h: 2, w: 3 }, { id: 7, r: 2, c: 6, h: 2, w: 2 }, { id: 8, r: 4, c: 0, h: 1, w: 2 },
+      { id: 9, r: 5, c: 0, h: 3, w: 2 }, { id: 10, r: 4, c: 3, h: 2, w: 2 }, { id: 11, r: 4, c: 5, h: 3, w: 2 },
+      { id: 12, r: 4, c: 7, h: 2, w: 1 }, { id: 13, r: 5, c: 2, h: 1, w: 1 }, { id: 14, r: 6, c: 2, h: 2, w: 2 },
+      { id: 15, r: 6, c: 4, h: 2, w: 1 }, { id: 16, r: 6, c: 7, h: 2, w: 1 }
+    ];
+    // Clean exact 17-panel 8x8 tiling (4x 2x3, 5x 2x2, 4x 1x3, 4x 1x2 = 64 cells)
+    const EXACT_SQUARE_LAYOUT = [
+      { id: 0, r: 0, c: 0, h: 2, w: 3 }, { id: 1, r: 0, c: 3, h: 2, w: 2 }, { id: 2, r: 0, c: 5, h: 1, w: 3 },
+      { id: 3, r: 1, c: 5, h: 1, w: 3 },
+      { id: 4, r: 2, c: 0, h: 2, w: 2 }, { id: 5, r: 2, c: 2, h: 2, w: 3 }, { id: 6, r: 2, c: 5, h: 3, w: 1 },
+      { id: 7, r: 2, c: 6, h: 2, w: 2 },
+      { id: 8, r: 4, c: 0, h: 1, w: 3 }, { id: 9, r: 4, c: 3, h: 2, w: 2 }, { id: 10, r: 4, c: 6, h: 2, w: 2 },
+      { id: 11, r: 5, c: 0, h: 3, w: 2 }, { id: 12, r: 5, c: 2, h: 1, w: 1 },
+      { id: 13, r: 6, c: 2, h: 2, w: 2 }, { id: 14, r: 6, c: 4, h: 2, w: 2 },
+      { id: 15, r: 6, c: 6, h: 1, w: 2 }, { id: 16, r: 7, c: 6, h: 1, w: 2 }
+    ];
+
+    function buildStandardSquareLayout() {
+      // Exact 17 panels: 4x(2x3), 5x(2x2), 4x(1x3), 4x(1x2) packed cleanly into 8x8
+      return [
+        { id: 0, r: 0, c: 0, h: 2, w: 3 },
+        { id: 1, r: 0, c: 3, h: 2, w: 3 },
+        { id: 2, r: 0, c: 6, h: 2, w: 2 },
+        { id: 3, r: 2, c: 0, h: 2, w: 2 },
+        { id: 4, r: 2, c: 2, h: 2, w: 2 },
+        { id: 5, r: 2, c: 4, h: 3, w: 1 },
+        { id: 6, r: 2, c: 5, h: 2, w: 3 },
+        { id: 7, r: 4, c: 0, h: 1, w: 2 },
+        { id: 8, r: 4, c: 2, h: 1, w: 2 },
+        { id: 9, r: 4, c: 5, h: 1, w: 3 },
+        { id: 10, r: 5, c: 0, h: 3, w: 2 },
+        { id: 11, r: 5, c: 2, h: 2, w: 2 },
+        { id: 12, r: 5, c: 4, h: 2, w: 2 },
+        { id: 13, r: 5, c: 6, h: 2, w: 2 },
+        { id: 14, r: 7, c: 2, h: 1, w: 2 },
+        { id: 15, r: 7, c: 4, h: 1, w: 2 },
+        { id: 16, r: 7, c: 6, h: 1, w: 2 }
+      ];
+    }
+
+    function generateRandomLayout() {
+      const specs = [
+        [2,3],[2,3],[2,3],[2,3],
+        [2,2],[2,2],[2,2],[2,2],[2,2],
+        [1,3],[1,3],[1,3],[1,3],
+        [1,2],[1,2],[1,2],[1,2]
+      ].sort(() => Math.random() - 0.5);
+
+      const grid = Array.from({ length: 10 }, () => Array(10).fill(-1));
+      const placed = [];
+
+      const canPlace = (r, c, h, w) => {
+        if (r < 0 || c < 0 || r + h > 10 || c + w > 10) return false;
+        for (let dr = 0; dr < h; dr++) {
+          for (let dc = 0; dc < w; dc++) {
+            if (grid[r + dr][c + dc] !== -1) return false;
+          }
+        }
+        if (placed.length === 0) return true;
+        for (let dr = 0; dr < h; dr++) {
+          for (let dc = 0; dc < w; dc++) {
+            const nr = r + dr, nc = c + dc;
+            if ((nr > 0 && grid[nr-1][nc] !== -1) ||
+                (nr < 9 && grid[nr+1][nc] !== -1) ||
+                (nc > 0 && grid[nr][nc-1] !== -1) ||
+                (nc < 9 && grid[nr][nc+1] !== -1)) {
+              return true;
+            }
+          }
+        }
+        return false;
+      };
+
+      const mark = (id, r, c, h, w) => {
+        for (let dr = 0; dr < h; dr++) {
+          for (let dc = 0; dc < w; dc++) grid[r + dr][c + dc] = id;
+        }
+        placed.push({ id, r, c, h, w });
+      };
+
+      for (let i = 0; i < specs.length; i++) {
+        let [h, w] = specs[i];
+        if (Math.random() < 0.5) [h, w] = [w, h];
+        const candidates = [];
+        for (let r = 0; r <= 10 - h; r++) {
+          for (let c = 0; c <= 10 - w; c++) {
+            if (canPlace(r, c, h, w)) candidates.push({ r, c, h, w });
+          }
+        }
+        if (!candidates.length) {
+          [h, w] = [w, h];
+          for (let r = 0; r <= 10 - h; r++) {
+            for (let c = 0; c <= 10 - w; c++) {
+              if (canPlace(r, c, h, w)) candidates.push({ r, c, h, w });
+            }
+          }
+        }
+        if (!candidates.length) return buildStandardSquareLayout();
+        const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        mark(i, pick.r, pick.c, pick.h, pick.w);
+      }
+
+      // Normalize bounding box to start at (0,0)
+      const minR = Math.min(...placed.map(p => p.r));
+      const minC = Math.min(...placed.map(p => p.c));
+      return placed.map(p => ({ ...p, r: p.r - minR, c: p.c - minC }));
+    }
+
     const state = {
-      tableId: '',
       playerName: '',
+      tableId: '',
       isSuperUser: false,
       boardType: 'square',
-      firstPlayerColor: Math.random() < 0.5 ? 'R' : 'B',
+      useAI: true,
       myColor: 'R',
-      opponentType: 'waiting', // 'waiting' | 'human' | 'ai'
-      opponentName: 'Waiting...',
+      firstPlayerColor: 'R',
+      players: [],
+      secondsLeft: 300,
+      localTimer: null,
+      layout: [],
       rows: 8,
       cols: 8,
-      panels: [],
-      cellMap: {},
+      grid: [],
+      panels: {},
       turn: 'R',
       marblesLeft: { R: 28, B: 28 },
       lastMove: null,
       lastPanelByPlayer: { R: null, B: null },
       gameOver: false,
       voiceOn: false,
-      ccOn: false,
-      lobbyTimerId: null,
-      lobbySeconds: 300
+      ccOn: false
     };
 
+    // ---------- DOM Refs ----------
     const els = {
       toast: document.getElementById('toast'),
-      loginView: document.getElementById('loginView'),
-      lobbyView: document.getElementById('lobbyView'),
-      gameView: document.getElementById('gameView'),
+      loginScreen: document.getElementById('loginScreen'),
       loginForm: document.getElementById('loginForm'),
-      playerNameInput: document.getElementById('playerNameInput'),
-      tableIdInput: document.getElementById('tableIdInput'),
-      passwordInput: document.getElementById('passwordInput'),
-      boardTypeWrap: document.getElementById('boardTypeWrap'),
+      playerName: document.getElementById('playerName'),
+      tableInput: document.getElementById('tableInput'),
+      boardType: document.getElementById('boardType'),
+      tablePassword: document.getElementById('tablePassword'),
       loginError: document.getElementById('loginError'),
-      lobbyTableId: document.getElementById('lobbyTableId'),
-      lobbyBoardType: document.getElementById('lobbyBoardType'),
-      lobbyTimer: document.getElementById('lobbyTimer'),
+      lobbyScreen: document.getElementById('lobbyScreen'),
+      lobbyTitle: document.getElementById('lobbyTitle'),
+      lobbySubtitle: document.getElementById('lobbySubtitle'),
+      seat1Dot: document.getElementById('seat1Dot'),
       seat1Name: document.getElementById('seat1Name'),
-      seat1Color: document.getElementById('seat1Color'),
+      seat1Role: document.getElementById('seat1Role'),
+      seat2Dot: document.getElementById('seat2Dot'),
       seat2Name: document.getElementById('seat2Name'),
-      seat2Color: document.getElementById('seat2Color'),
+      seat2Role: document.getElementById('seat2Role'),
+      countdownText: document.getElementById('countdownText'),
       startNowBtn: document.getElementById('startNowBtn'),
-      waitingHint: document.getElementById('waitingHint'),
-      hudTableId: document.getElementById('hudTableId'),
-      turnBadge: document.getElementById('turnBadge'),
-      hudNameR: document.getElementById('hudNameR'),
-      hudNameB: document.getElementById('hudNameB'),
-      scoreR: document.getElementById('scoreR'),
-      scoreB: document.getElementById('scoreB'),
+      waitingNote: document.getElementById('waitingNote'),
+      gameScreen: document.getElementById('gameScreen'),
+      pillR: document.getElementById('pillR'),
+      pillB: document.getElementById('pillB'),
+      nameR: document.getElementById('nameR'),
+      nameB: document.getElementById('nameB'),
       leftR: document.getElementById('leftR'),
       leftB: document.getElementById('leftB'),
+      scoreR: document.getElementById('scoreR'),
+      scoreB: document.getElementById('scoreB'),
       voiceBtn: document.getElementById('voiceBtn'),
       ccBtn: document.getElementById('ccBtn'),
-      ccBox: document.getElementById('ccBox'),
-      ccText: document.getElementById('ccText'),
-      boardWrap: document.getElementById('boardWrap'),
+      boardStage: document.getElementById('boardStage'),
       panelsLayer: document.getElementById('panelsLayer'),
       holesLayer: document.getElementById('holesLayer'),
+      ccBox: document.getElementById('ccBox'),
       winnerBanner: document.getElementById('winnerBanner'),
       winnerTitle: document.getElementById('winnerTitle'),
-      winnerScores: document.getElementById('winnerScores'),
+      winnerSub: document.getElementById('winnerSub'),
       rematchBtn: document.getElementById('rematchBtn')
     };
 
     let toastTimer = null;
     function showToast(msg, type = 'info') {
       els.toast.textContent = msg;
-      els.toast.className = `fixed top-4 right-4 z-50 max-w-sm rounded-xl border px-4 py-3 text-sm font-medium text-white shadow-2xl backdrop-blur ${
-        type === 'error' ? 'border-red-500 bg-red-950/95' : 'border-slate-600 bg-slate-900/95'
-      }`;
+      els.toast.className = type === 'error' ? 'error' : '';
       els.toast.classList.remove('hidden');
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 3200);
     }
 
+    function formatTime(sec) {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(sec % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
     function addCC(speaker, text) {
-      els.ccText.textContent = `${speaker}: ${text}`;
+      const line = document.createElement('div');
+      line.className = 'cc-line';
+      const sp = document.createElement('span');
+      sp.className = 'cc-speaker';
+      sp.textContent = `${speaker}:`;
+      line.appendChild(sp);
+      line.appendChild(document.createTextNode(text));
+      els.ccBox.appendChild(line);
+      while (els.ccBox.children.length > 6) els.ccBox.removeChild(els.ccBox.firstChild);
+      els.ccBox.scrollTop = els.ccBox.scrollHeight;
     }
 
-    // ---------- 17 Official Tile Specs (Total 64 Spaces) ----------
-    const TILE_SPECS = [
-      [2,3],[2,3],[2,3],[2,3],
-      [2,2],[2,2],[2,2],[2,2],[2,2],
-      [1,3],[1,3],[1,3],[1,3],
-      [1,2],[1,2],[1,2],[1,2]
-    ];
-
-    function shuffle(arr) {
-      for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-      }
-      return arr;
-    }
-
-    // Preset 8x8 Square packing (always succeeds instantly)
-    function generateSquareBoard() {
-      const panels = [
-        { id: 0, r: 0, c: 0, h: 2, w: 3 },
-        { id: 1, r: 0, c: 3, h: 2, w: 2 },
-        { id: 2, r: 0, c: 5, h: 1, w: 3 },
-        { id: 3, r: 1, c: 5, h: 2, w: 3 },
-        { id: 4, r: 2, c: 0, h: 2, w: 2 },
-        { id: 5, r: 2, c: 2, h: 3, w: 1 },
-        { id: 6, r: 2, c: 3, h: 2, w: 2 },
-        { id: 7, r: 3, c: 5, h: 1, w: 2 },
-        { id: 8, r: 3, c: 7, h: 2, w: 1 },
-        { id: 9, r: 4, c: 0, h: 2, w: 2 },
-        { id: 10, r: 4, c: 3, h: 2, w: 3 },
-        { id: 11, r: 4, c: 6, h: 3, w: 1 },
-        { id: 12, r: 5, c: 2, h: 3, w: 1 },
-        { id: 13, r: 5, c: 7, h: 2, w: 1 },
-        { id: 14, r: 6, c: 0, h: 2, w: 2 },
-        { id: 15, r: 6, c: 3, h: 2, w: 3 },
-        { id: 16, r: 7, c: 6, h: 1, w: 2 }
-      ];
-      return { rows: 8, cols: 8, panels: panels.map(p => ({ ...p, size: p.h * p.w })) };
-    }
-
-    // Random connected layout within 10x10 bounding box
-    function generateRandomBoard() {
-      const N = 10;
-      const grid = Array.from({ length: N }, () => Array(N).fill(-1));
-      const tiles = shuffle(TILE_SPECS.map(s => [...s]));
-      const placed = [];
-
-      function canPlace(r, c, h, w) {
-        if (r < 0 || c < 0 || r + h > N || c + w > N) return false;
-        let touches = placed.length === 0;
-        for (let dr = 0; dr < h; dr++) {
-          for (let dc = 0; dc < w; dc++) {
-            if (grid[r + dr][c + dc] !== -1) return false;
-            if (!touches) {
-              const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
-              for (const [yr, xc] of dirs) {
-                const nr = r + dr + yr, nc = c + dc + xc;
-                if (nr >= 0 && nr < N && nc >= 0 && nc < N && grid[nr][nc] !== -1) {
-                  touches = true;
-                  break;
-                }
-              }
-            }
-          }
-        }
-        return touches;
-      }
-
-      for (const [th, tw] of tiles) {
-        const candidates = [];
-        const orients = th === tw ? [[th, tw]] : shuffle([[th, tw], [tw, th]]);
-        for (const [h, w] of orients) {
-          for (let r = 0; r <= N - h; r++) {
-            for (let c = 0; c <= N - w; c++) {
-              if (canPlace(r, c, h, w)) candidates.push({ r, c, h, w });
-            }
-          }
-        }
-        if (candidates.length === 0) return generateSquareBoard();
-        // Slight bias toward center to keep shape compact
-        candidates.sort((a, b) => {
-          const da = Math.abs(a.r - 4) + Math.abs(a.c - 4) + Math.random() * 4;
-          const db = Math.abs(b.r - 4) + Math.abs(b.c - 4) + Math.random() * 4;
-          return da - db;
-        });
-        const pick = candidates[0];
-        const id = placed.length;
-        for (let dr = 0; dr < pick.h; dr++) {
-          for (let dc = 0; dc < pick.w; dc++) grid[pick.r + dr][pick.c + dc] = id;
-        }
-        placed.push({ id, ...pick, size: pick.h * pick.w });
-      }
-      return { rows: N, cols: N, panels: placed };
-    }
-
-    // ---------- Socket.IO Integration ----------
+    // ---------- Socket.IO Network Layer ----------
     const NetworkHooks = {
       socket: null,
       socketConnected: false,
       pendingJoin: null,
+
       ensureSocket() {
+        if (this.socket) return this.socket;
+        if (typeof window.io !== 'function') return null;
         try {
-          if (this.socket || typeof io === 'undefined') return this.socket;
-          this.socket = io({ timeout: 4000, reconnectionAttempts: 3 });
+          this.socket = window.io({ reconnectionAttempts: 3, timeout: 4000 });
           this.socket.on('connect', () => {
             this.socketConnected = true;
             if (this.pendingJoin) {
-              const payload = this.pendingJoin;
+              this.socket.emit('join_table', this.pendingJoin);
               this.pendingJoin = null;
-              this.socket.emit('join_table', payload);
             }
           });
-          this.socket.on('disconnect', () => { this.socketConnected = false; });
+          this.socket.on('disconnect', () => {
+            this.socketConnected = false;
+          });
           this.socket.on('connect_error', () => {
             this.socketConnected = false;
             if (this.pendingJoin) {
+              const p = this.pendingJoin;
               this.pendingJoin = null;
-              showToast('Server offline — using local mode.', 'info');
-              state.opponentType = 'waiting';
-              state.opponentName = 'Waiting for player...';
-              enterLobby();
+              enterLocalLobby(p.playerName, p.tableId, p.isSuperUser, p.boardType);
+              showToast('Offline mode: running local lobby.', 'info');
             }
+          });
+          this.socket.on('join_error', ({ message }) => {
+            AudioFX.reject();
+            els.loginError.textContent = message || 'Unable to join table.';
           });
           this.socket.on('join_success', ({ tableId, color, isSuperUser, boardType }) => {
             state.tableId = tableId;
-            state.isSuperUser = isSuperUser;
-            state.boardType = boardType || state.boardType;
-            state.firstPlayerColor = color;
             state.myColor = color;
-            showToast(`Joined Table ${tableId} as ${color === 'R' ? 'Red (First)' : 'Black (Second)'}`);
-            enterLobby();
+            state.isSuperUser = isSuperUser;
+            state.boardType = boardType;
+            state.firstPlayerColor = isSuperUser ? color : (color === 'R' ? 'B' : 'R');
+            els.loginScreen.classList.add('hidden');
+            els.lobbyScreen.classList.remove('hidden');
+            els.startNowBtn.classList.toggle('hidden', !isSuperUser);
+            els.waitingNote.classList.toggle('hidden', isSuperUser);
           });
-          this.socket.on('join_error', ({ message }) => {
-            Sound.reject();
-            els.loginError.textContent = message || 'Unable to join table.';
-            els.loginError.classList.remove('hidden');
-          });
-          this.socket.on('lobby_state', ({ boardType, secondsLeft, players }) => {
-            if (boardType) state.boardType = boardType;
-            if (typeof secondsLeft === 'number') updateTimerDisplay(secondsLeft);
-            const other = (players || []).find(p => p.isSuperUser !== state.isSuperUser);
-            if (other) {
-              state.opponentType = 'human';
-              state.opponentName = other.name;
-            } else {
-              state.opponentType = 'waiting';
-              state.opponentName = 'Waiting for player...';
-            }
+          this.socket.on('lobby_state', ({ tableId, boardType, secondsLeft, players }) => {
+            state.tableId = tableId;
+            state.boardType = boardType;
+            state.secondsLeft = secondsLeft;
+            state.players = players;
             renderLobby();
           });
-          this.socket.on('countdown_tick', ({ secondsLeft }) => updateTimerDisplay(secondsLeft));
+          this.socket.on('countdown_tick', ({ secondsLeft }) => {
+            state.secondsLeft = secondsLeft;
+            els.countdownText.textContent = formatTime(secondsLeft);
+          });
           this.socket.on('game_start', ({ boardType, useAI, firstPlayerColor, layout }) => {
-            stopLobbyTimer();
-            if (boardType) state.boardType = boardType;
-            if (firstPlayerColor) {
-              state.firstPlayerColor = state.isSuperUser
-                ? firstPlayerColor
-                : (firstPlayerColor === 'R' ? 'B' : 'R');
-              state.myColor = state.firstPlayerColor;
-            }
-            state.opponentType = useAI ? 'ai' : 'human';
-            if (useAI) state.opponentName = 'AI Bot';
-            startMatch(false, layout || null);
+            state.boardType = boardType;
+            state.useAI = useAI;
+            state.firstPlayerColor = firstPlayerColor;
+            startMatch(layout);
           });
-          this.socket.on('opponent_move', ({ r, c, color }) => executeMove(r, c, color, true));
+          this.socket.on('opponent_move', ({ r, c, color }) => {
+            executeMove(r, c, color, true);
+          });
           this.socket.on('rematch_start', ({ firstPlayerColor, layout }) => {
-            if (firstPlayerColor) {
-              state.firstPlayerColor = state.isSuperUser
-                ? firstPlayerColor
-                : (firstPlayerColor === 'R' ? 'B' : 'R');
-              state.myColor = state.firstPlayerColor;
-            }
-            startMatch(false, layout || null);
+            state.firstPlayerColor = firstPlayerColor;
+            state.myColor = state.isSuperUser ? firstPlayerColor : (firstPlayerColor === 'R' ? 'B' : 'R');
+            startMatch(layout);
           });
-          this.socket.on('cc_message', ({ speaker, text }) => addCC(speaker, text));
+          this.socket.on('cc_message', ({ speaker, text }) => {
+            if (state.ccOn) addCC(speaker, text);
+          });
           return this.socket;
         } catch (err) {
-          console.error('Socket error:', err);
+          console.error('Socket init error:', err);
           return null;
         }
       },
-      connectTable(tableId, playerName, isSuperUser, boardType, password) {
+
+      connectTable(payload) {
         const s = this.ensureSocket();
         if (!s) return false;
-        const payload = { tableId, playerName, isSuperUser, boardType, password };
         if (this.socketConnected) {
           s.emit('join_table', payload);
         } else {
@@ -566,141 +779,98 @@
       emitStartNow(tableId, layout) {
         if (this.socket && this.socketConnected) this.socket.emit('start_now', { tableId, layout });
       },
-      emitMove(r, c, color) {
-        if (this.socket && this.socketConnected) this.socket.emit('place_marble', { tableId: state.tableId, r, c, color });
+      emitMove(tableId, r, c, color) {
+        if (this.socket && this.socketConnected) this.socket.emit('place_marble', { tableId, r, c, color });
       },
       emitRematch(tableId, layout) {
         if (this.socket && this.socketConnected) this.socket.emit('rematch_request', { tableId, layout });
+      },
+      emitCC(speaker, text) {
+        if (this.socket && this.socketConnected) {
+          this.socket.emit('cc_message', { tableId: state.tableId, speaker, text });
+        }
       }
     };
 
-    // ---------- Login & Lobby ----------
-    els.tableIdInput.addEventListener('input', () => {
-      const val = els.tableIdInput.value.trim().toLowerCase();
-      els.boardTypeWrap.classList.toggle('hidden', !val.endsWith('su'));
-    });
-
-    els.loginForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      els.loginError.classList.add('hidden');
-      const name = els.playerNameInput.value.trim();
-      const rawTable = els.tableIdInput.value.trim().toLowerCase();
-      const password = els.passwordInput.value;
-
-      if (password !== 'constance') {
-        Sound.reject();
-        els.loginError.textContent = 'Incorrect password. Access denied.';
-        els.loginError.classList.remove('hidden');
-        return;
-      }
-
-      const isSU = rawTable.endsWith('su');
-      const tableNum = isSU ? rawTable.slice(0, -2) : rawTable;
-      if (!/^(770[0-9]|7710)$/.test(tableNum)) {
-        Sound.reject();
-        els.loginError.textContent = 'Table number must be between 7700 and 7710 (optional "su").';
-        els.loginError.classList.remove('hidden');
-        return;
-      }
-
-      const selectedBoard = document.querySelector('input[name="boardType"]:checked');
-      state.playerName = name || 'Player';
-      state.tableId = tableNum;
-      state.isSuperUser = isSU;
-      state.boardType = selectedBoard ? selectedBoard.value : 'square';
-
-      const sent = NetworkHooks.connectTable(state.tableId, state.playerName, state.isSuperUser, state.boardType, password);
-      if (sent) return;
-
-      // Offline / preview fallback
+    // ---------- Lobby ----------
+    function enterLocalLobby(playerName, tableId, isSuperUser, boardType) {
+      state.playerName = playerName;
+      state.tableId = tableId;
+      state.isSuperUser = isSuperUser;
+      state.boardType = boardType;
       state.firstPlayerColor = Math.random() < 0.5 ? 'R' : 'B';
       state.myColor = state.firstPlayerColor;
-      state.opponentType = 'waiting';
-      state.opponentName = 'Waiting for player...';
-      showToast(`Assigned to ${state.myColor === 'R' ? 'Red (First)' : 'Black (Second)'}`);
-      enterLobby();
-    });
-
-    function updateTimerDisplay(sec) {
-      const m = String(Math.floor(Math.max(0, sec) / 60)).padStart(2, '0');
-      const s = String(Math.max(0, sec) % 60).padStart(2, '0');
-      els.lobbyTimer.textContent = `${m}:${s}`;
-    }
-
-    function stopLobbyTimer() {
-      if (state.lobbyTimerId) {
-        clearInterval(state.lobbyTimerId);
-        state.lobbyTimerId = null;
-      }
-    }
-
-    function startLocalLobbyTimer() {
-      stopLobbyTimer();
-      state.lobbySeconds = 300;
-      updateTimerDisplay(state.lobbySeconds);
-      state.lobbyTimerId = setInterval(() => {
-        state.lobbySeconds--;
-        updateTimerDisplay(state.lobbySeconds);
-        if (state.lobbySeconds <= 0) {
-          stopLobbyTimer();
-          startMatch(false, null);
+      state.players = [{ name: playerName, isSuperUser, color: state.myColor }];
+      state.secondsLeft = 300;
+      els.loginScreen.classList.add('hidden');
+      els.lobbyScreen.classList.remove('hidden');
+      els.startNowBtn.classList.toggle('hidden', !isSuperUser);
+      els.waitingNote.classList.toggle('hidden', isSuperUser);
+      renderLobby();
+      clearInterval(state.localTimer);
+      state.localTimer = setInterval(() => {
+        state.secondsLeft = Math.max(0, state.secondsLeft - 1);
+        els.countdownText.textContent = formatTime(state.secondsLeft);
+        if (state.secondsLeft <= 0) {
+          clearInterval(state.localTimer);
+          state.useAI = true;
+          startMatch(null);
         }
       }, 1000);
     }
 
     function renderLobby() {
-      els.lobbyTableId.textContent = state.tableId;
-      els.lobbyBoardType.textContent = state.boardType;
-      const myLabel = state.myColor === 'R' ? 'Red (First)' : 'Black (Second)';
-      const oppLabel = state.myColor === 'R' ? 'Black (Second)' : 'Red (First)';
-      els.seat1Name.textContent = state.isSuperUser ? state.playerName : state.opponentName;
-      els.seat1Color.textContent = state.isSuperUser ? myLabel : oppLabel;
-      els.seat2Name.textContent = state.isSuperUser ? state.opponentName : state.playerName;
-      els.seat2Color.textContent = state.isSuperUser ? oppLabel : myLabel;
-      els.startNowBtn.classList.toggle('hidden', !state.isSuperUser);
-      els.waitingHint.classList.toggle('hidden', state.isSuperUser);
-    }
+      els.lobbyTitle.textContent = `TABLE ${state.tableId}`;
+      els.lobbySubtitle.textContent = `Board: ${state.boardType === 'random' ? 'Random (≤10×10)' : 'Square (8×8)'}`;
+      els.countdownText.textContent = formatTime(state.secondsLeft);
 
-    function enterLobby() {
-      els.loginView.classList.add('hidden');
-      els.gameView.classList.add('hidden');
-      els.lobbyView.classList.remove('hidden');
-      renderLobby();
-      if (!NetworkHooks.socketConnected) startLocalLobbyTimer();
-    }
+      const host = state.players.find(p => p.isSuperUser) || state.players[0];
+      const guest = state.players.find(p => !p.isSuperUser && p !== host);
 
-    els.startNowBtn.addEventListener('click', () => {
-      stopLobbyTimer();
-      const layout = state.boardType === 'random' ? generateRandomBoard() : generateSquareBoard();
-      if (NetworkHooks.socketConnected && state.isSuperUser) {
-        NetworkHooks.emitStartNow(state.tableId, layout);
-      } else {
-        startMatch(false, layout);
+      if (host) {
+        els.seat1Name.textContent = host.name;
+        els.seat1Role.textContent = host.color === 'R' ? 'Red (Moves 1st)' : 'Black (Moves 2nd)';
+        els.seat1Dot.className = `dot ${host.color === 'R' ? 'dot-r' : 'dot-b'}`;
       }
-    });
+      if (guest) {
+        els.seat2Name.textContent = guest.name;
+        els.seat2Role.textContent = guest.color === 'R' ? 'Red (Moves 1st)' : 'Black (Moves 2nd)';
+        els.seat2Dot.className = `dot ${guest.color === 'R' ? 'dot-r' : 'dot-b'}`;
+      } else {
+        els.seat2Name.textContent = 'Waiting for player...';
+        els.seat2Role.textContent = 'AI Bot fallback';
+        const otherColor = (host && host.color === 'R') ? 'b' : 'r';
+        els.seat2Dot.className = `dot dot-${otherColor}`;
+      }
+    }
 
     // ---------- Game Engine ----------
-    function startMatch(swapSeats = false, providedLayout = null) {
-      if (swapSeats) {
-        state.firstPlayerColor = state.firstPlayerColor === 'R' ? 'B' : 'R';
-        state.myColor = state.firstPlayerColor;
-      }
-      if (state.opponentType === 'waiting') {
-        state.opponentType = 'ai';
-        state.opponentName = 'AI Bot';
-      }
+    function buildLayoutForType(type) {
+      return type === 'random' ? generateRandomLayout() : buildStandardSquareLayout();
+    }
 
-      const layout = providedLayout || (state.boardType === 'random' ? generateRandomBoard() : generateSquareBoard());
-      state.rows = layout.rows;
-      state.cols = layout.cols;
-      state.panels = layout.panels;
-      state.cellMap = {};
+    function startMatch(providedLayout) {
+      clearInterval(state.localTimer);
+      els.lobbyScreen.classList.add('hidden');
+      els.winnerBanner.classList.add('hidden');
+      els.gameScreen.classList.remove('hidden');
 
-      for (const p of state.panels) {
+      state.layout = (Array.isArray(providedLayout) && providedLayout.length)
+        ? providedLayout
+        : buildLayoutForType(state.boardType);
+
+      state.rows = Math.max(...state.layout.map(p => p.r + p.h));
+      state.cols = Math.max(...state.layout.map(p => p.c + p.w));
+      state.grid = Array.from({ length: state.rows }, () => Array(state.cols).fill(null));
+      state.panels = {};
+
+      for (const p of state.layout) {
+        state.panels[p.id] = { ...p, size: p.h * p.w, cells: [] };
         for (let dr = 0; dr < p.h; dr++) {
           for (let dc = 0; dc < p.w; dc++) {
-            const r = p.r + dr, c = p.c + dc;
-            state.cellMap[`${r},${c}`] = { r, c, panelId: p.id, occupant: null };
+            const cell = { r: p.r + dr, c: p.c + dc, panelId: p.id, occupant: null };
+            state.grid[cell.r][cell.c] = cell;
+            state.panels[p.id].cells.push(cell);
           }
         }
       }
@@ -711,47 +881,42 @@
       state.lastPanelByPlayer = { R: null, B: null };
       state.gameOver = false;
 
-      els.loginView.classList.add('hidden');
-      els.lobbyView.classList.add('hidden');
-      els.gameView.classList.remove('hidden');
-      els.gameView.classList.add('flex');
-      els.winnerBanner.classList.add('hidden');
-      els.winnerBanner.classList.remove('flex');
-      els.hudTableId.textContent = state.tableId;
-
-      const nameR = state.myColor === 'R' ? state.playerName : state.opponentName;
-      const nameB = state.myColor === 'B' ? state.playerName : state.opponentName;
-      els.hudNameR.textContent = nameR;
-      els.hudNameB.textContent = nameB;
+      const me = state.playerName || 'You';
+      const opp = state.useAI
+        ? 'AI Bot'
+        : ((state.players.find(p => p.color !== state.myColor) || {}).name || 'Opponent');
+      els.nameR.textContent = state.myColor === 'R' ? `${me} (Red)` : `${opp} (Red)`;
+      els.nameB.textContent = state.myColor === 'B' ? `${me} (Black)` : `${opp} (Black)`;
 
       renderBoard();
-      updateHUD();
-
-      if (state.opponentType === 'ai' && state.turn !== state.myColor) {
-        setTimeout(runAIMove, 500);
-      }
+      updateScores();
+      maybeTriggerAI();
     }
 
-    function getLockedPanels() {
-      const s = new Set();
-      if (state.lastPanelByPlayer.R !== null) s.add(state.lastPanelByPlayer.R);
-      if (state.lastPanelByPlayer.B !== null) s.add(state.lastPanelByPlayer.B);
-      return s;
+    function getBlockedPanels() {
+      const blocked = new Set();
+      if (state.lastPanelByPlayer.R !== null) blocked.add(state.lastPanelByPlayer.R);
+      if (state.lastPanelByPlayer.B !== null) blocked.add(state.lastPanelByPlayer.B);
+      return blocked;
     }
 
     function isLegalMove(r, c) {
       if (state.gameOver) return false;
-      const cell = state.cellMap[`${r},${c}`];
-      if (!cell || cell.occupant) return false;
-      if (!state.lastMove) return true;
-      if (r !== state.lastMove.r && c !== state.lastMove.c) return false;
-      return !getLockedPanels().has(cell.panelId);
+      const cell = state.grid[r] && state.grid[r][c];
+      if (!cell || cell.occupant !== null) return false;
+      if (state.lastMove) {
+        if (r !== state.lastMove.r && c !== state.lastMove.c) return false;
+        if (getBlockedPanels().has(cell.panelId)) return false;
+      }
+      return true;
     }
 
     function getLegalMoves() {
       const moves = [];
-      for (const cell of Object.values(state.cellMap)) {
-        if (isLegalMove(cell.r, cell.c)) moves.push(cell);
+      for (let r = 0; r < state.rows; r++) {
+        for (let c = 0; c < state.cols; c++) {
+          if (isLegalMove(r, c)) moves.push({ r, c });
+        }
       }
       return moves;
     }
@@ -759,235 +924,245 @@
     function computeScores() {
       let scoreR = 0, scoreB = 0;
       const owners = {};
-      for (const p of state.panels) {
-        let rCount = 0, bCount = 0;
-        for (let dr = 0; dr < p.h; dr++) {
-          for (let dc = 0; dc < p.w; dc++) {
-            const occ = state.cellMap[`${p.r + dr},${p.c + dc}`].occupant;
-            if (occ === 'R') rCount++;
-            else if (occ === 'B') bCount++;
-          }
+      for (const p of Object.values(state.panels)) {
+        let cr = 0, cb = 0;
+        for (const cell of p.cells) {
+          if (cell.occupant === 'R') cr++;
+          else if (cell.occupant === 'B') cb++;
         }
-        if (rCount > bCount) {
-          scoreR += p.size;
-          owners[p.id] = 'R';
-        } else if (bCount > rCount) {
-          scoreB += p.size;
-          owners[p.id] = 'B';
-        } else {
-          owners[p.id] = null;
-        }
+        if (cr > cb) { scoreR += p.size; owners[p.id] = 'R'; }
+        else if (cb > cr) { scoreB += p.size; owners[p.id] = 'B'; }
+        else { owners[p.id] = null; }
       }
       return { scoreR, scoreB, owners };
     }
 
-    function renderBoard() {
-      const locked = getLockedPanels();
-      const { owners } = computeScores();
-      const legalSet = new Set(getLegalMoves().map(m => `${m.r},${m.c}`));
-
-      // Background wooden panels layer
-      els.panelsLayer.innerHTML = '';
-      for (const p of state.panels) {
-        const div = document.createElement('div');
-        const ownerClass = owners[p.id] ? `owner-${owners[p.id]}` : '';
-        div.className = `wood-panel absolute ${p.id % 2 ? 'alt' : ''} ${locked.has(p.id) && !state.gameOver ? 'locked' : ''} ${ownerClass}`;
-        div.style.left = `${(p.c / state.cols) * 100}%`;
-        div.style.top = `${(p.r / state.rows) * 100}%`;
-        div.style.width = `${(p.w / state.cols) * 100}%`;
-        div.style.height = `${(p.h / state.rows) * 100}%`;
-        els.panelsLayer.appendChild(div);
-      }
-
-      // Uniform CSS Grid overlay for pixel-aligned holes & unshaded marbles
-      els.holesLayer.innerHTML = '';
-      els.holesLayer.style.gridTemplateColumns = `repeat(${state.cols}, minmax(0, 1fr))`;
-      els.holesLayer.style.gridTemplateRows = `repeat(${state.rows}, minmax(0, 1fr))`;
-
-      for (let r = 0; r < state.rows; r++) {
-        for (let c = 0; c < state.cols; c++) {
-          const cell = state.cellMap[`${r},${c}`];
-          const holder = document.createElement('div');
-          if (!cell) {
-            els.holesLayer.appendChild(holder);
-            continue;
-          }
-          const isMyTurn = !state.gameOver && (state.opponentType === 'ai' ? state.turn === state.myColor : state.turn === state.myColor);
-          const isLegal = legalSet.has(`${r},${c}`);
-          holder.className = `hole-cell ${isMyTurn && isLegal ? 'legal-hint' : ''}`;
-
-          const socket = document.createElement('div');
-          const isLast = state.lastMove && state.lastMove.r === r && state.lastMove.c === c;
-          socket.className = `hole-socket ${isLast ? 'last-move-ring' : ''}`;
-
-          if (cell.occupant) {
-            const marble = document.createElement('div');
-            marble.className = `marble marble-${cell.occupant} ${isLast ? 'animate-pop' : ''}`;
-            socket.appendChild(marble);
-          }
-
-          holder.appendChild(socket);
-          holder.addEventListener('click', () => handleCellClick(r, c));
-          els.holesLayer.appendChild(holder);
-        }
-      }
-    }
-
-    function updateHUD() {
+    function updateScores() {
       const { scoreR, scoreB } = computeScores();
       els.scoreR.textContent = scoreR;
       els.scoreB.textContent = scoreB;
-      els.leftR.textContent = state.marblesLeft.R;
-      els.leftB.textContent = state.marblesLeft.B;
-      if (state.gameOver) {
-        els.turnBadge.textContent = 'Finished';
-        els.turnBadge.className = 'rounded-full bg-amber-500 px-3 py-1 text-xs font-bold text-slate-950 shadow';
-      } else if (state.turn === 'R') {
-        els.turnBadge.textContent = "Red's Turn";
-        els.turnBadge.className = 'rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white shadow';
-      } else {
-        els.turnBadge.textContent = "Black's Turn";
-        els.turnBadge.className = 'rounded-full border border-slate-400 bg-slate-950 px-3 py-1 text-xs font-bold text-white shadow';
+      els.leftR.textContent = `${state.marblesLeft.R} marbles`;
+      els.leftB.textContent = `${state.marblesLeft.B} marbles`;
+      els.pillR.classList.toggle('active-turn', !state.gameOver && state.turn === 'R');
+      els.pillB.classList.toggle('active-turn', !state.gameOver && state.turn === 'B');
+    }
+
+    function renderBoard() {
+      els.boardStage.style.setProperty('--rows', state.rows);
+      els.boardStage.style.setProperty('--cols', state.cols);
+
+      const blocked = state.gameOver ? new Set() : getBlockedPanels();
+      const { owners } = computeScores();
+
+      // Layer 1: Wood Panels (locked shading applies ONLY here)
+      els.panelsLayer.innerHTML = '';
+      for (const p of state.layout) {
+        const div = document.createElement('div');
+        div.className = 'panel-bg';
+        if (blocked.has(p.id)) div.classList.add('locked');
+        if (owners[p.id] === 'R') div.classList.add('owner-r');
+        if (owners[p.id] === 'B') div.classList.add('owner-b');
+        div.style.top = `calc(${p.r} * var(--cell))`;
+        div.style.left = `calc(${p.c} * var(--cell))`;
+        div.style.width = `calc(${p.w} * var(--cell))`;
+        div.style.height = `calc(${p.h} * var(--cell))`;
+        els.panelsLayer.appendChild(div);
+      }
+
+      // Layer 2: Uniform CSS Grid for aligned holes & unshaded marbles
+      els.holesLayer.innerHTML = '';
+      for (let r = 0; r < state.rows; r++) {
+        for (let c = 0; c < state.cols; c++) {
+          const cellData = state.grid[r][c];
+          const el = document.createElement('div');
+          if (!cellData) {
+            el.className = 'cell empty-gap';
+            els.holesLayer.appendChild(el);
+            continue;
+          }
+          el.className = 'cell';
+          const isMyTurn = !state.gameOver && (state.useAI ? state.turn === state.myColor : state.turn === state.myColor);
+          if (isMyTurn && isLegalMove(r, c)) el.classList.add('legal-hint');
+          if (state.lastMove && state.lastMove.r === r && state.lastMove.c === c) el.classList.add('last-move');
+
+          const hole = document.createElement('div');
+          hole.className = 'hole';
+          if (cellData.occupant) {
+            const m = document.createElement('div');
+            m.className = `marble marble-${cellData.occupant.toLowerCase()}`;
+            hole.appendChild(m);
+          }
+          el.appendChild(hole);
+          el.addEventListener('click', () => handleCellClick(r, c));
+          els.holesLayer.appendChild(el);
+        }
       }
     }
 
     function handleCellClick(r, c) {
       if (state.gameOver) return;
       if (state.turn !== state.myColor) {
-        Sound.reject();
-        showToast('Wait for your turn!', 'error');
+        AudioFX.reject();
+        showToast('Not your turn!', 'error');
         return;
       }
       if (!isLegalMove(r, c)) {
-        Sound.reject();
-        showToast('Illegal move! Pick a highlighted hole.', 'error');
+        AudioFX.reject();
+        showToast('Illegal move!', 'error');
         return;
       }
       executeMove(r, c, state.myColor, false);
     }
 
-    function executeMove(r, c, color, isRemote = false) {
-      const cell = state.cellMap[`${r},${c}`];
-      if (!cell || cell.occupant) return;
+    function executeMove(r, c, color, fromNetwork) {
+      const cell = state.grid[r][c];
+      if (!cell || cell.occupant !== null) return;
       cell.occupant = color;
-      state.marblesLeft[color]--;
-      state.lastMove = { r, c, panelId: cell.panelId };
+      state.marblesLeft[color] = Math.max(0, state.marblesLeft[color] - 1);
+      state.lastMove = { r, c };
       state.lastPanelByPlayer[color] = cell.panelId;
-
-      Sound.place(color === 'R');
-      if (!isRemote) NetworkHooks.emitMove(r, c, color);
-
       state.turn = color === 'R' ? 'B' : 'R';
+      AudioFX.place();
+
+      if (!fromNetwork && !state.useAI) {
+        NetworkHooks.emitMove(state.tableId, r, c, color);
+      }
+
       renderBoard();
-      updateHUD();
+      updateScores();
 
       if (state.marblesLeft.R === 0 || state.marblesLeft.B === 0 || getLegalMoves().length === 0) {
         endGame();
         return;
       }
-
-      if (state.opponentType === 'ai' && state.turn !== state.myColor) {
-        setTimeout(runAIMove, 420);
-      }
+      maybeTriggerAI();
     }
 
-    function runAIMove() {
-      if (state.gameOver) return;
-      const moves = getLegalMoves();
-      if (moves.length === 0) {
-        endGame();
-        return;
-      }
-      const aiColor = state.turn;
-      let best = moves[0];
-      let bestScore = -1e9;
-      for (const m of moves) {
-        const p = state.panels[m.panelId];
-        let rC = 0, bC = 0;
-        for (let dr = 0; dr < p.h; dr++) {
-          for (let dc = 0; dc < p.w; dc++) {
-            const o = state.cellMap[`${p.r + dr},${p.c + dc}`].occupant;
-            if (o === 'R') rC++;
-            else if (o === 'B') bC++;
-          }
-        }
-        const before = aiColor === 'R' ? (rC > bC ? p.size : 0) : (bC > rC ? p.size : 0);
-        if (aiColor === 'R') rC++; else bC++;
-        const after = aiColor === 'R' ? (rC > bC ? p.size : 0) : (bC > rC ? p.size : 0);
-        const val = (after - before) * 10 + p.size * 0.5 + Math.random();
-        if (val > bestScore) {
-          bestScore = val;
-          best = m;
-        }
-      }
-      executeMove(best.r, best.c, aiColor, true);
+    function maybeTriggerAI() {
+      if (state.gameOver || !state.useAI) return;
+      const aiColor = state.myColor === 'R' ? 'B' : 'R';
+      if (state.turn !== aiColor) return;
+      setTimeout(() => {
+        if (state.gameOver || state.turn !== aiColor) return;
+        const moves = getLegalMoves();
+        if (!moves.length) { endGame(); return; }
+        // Pick move favoring larger panels
+        moves.sort((a, b) => state.panels[state.grid[b.r][b.c].panelId].size - state.panels[state.grid[a.r][a.c].panelId].size);
+        const pick = moves[Math.floor(Math.random() * Math.min(3, moves.length))];
+        executeMove(pick.r, pick.c, aiColor, true);
+      }, 480);
     }
 
     function endGame() {
       state.gameOver = true;
       renderBoard();
-      updateHUD();
+      updateScores();
+      AudioFX.win();
       const { scoreR, scoreB } = computeScores();
       if (scoreR > scoreB) {
-        els.winnerTitle.textContent = `🏆 Red Wins!`;
+        els.winnerTitle.textContent = 'Red Wins!';
       } else if (scoreB > scoreR) {
-        els.winnerTitle.textContent = `🏆 Black Wins!`;
+        els.winnerTitle.textContent = 'Black Wins!';
       } else {
-        els.winnerTitle.textContent = `It's a Tie!`;
+        els.winnerTitle.textContent = 'It’s a Tie!';
       }
-      els.winnerScores.textContent = `Red ${scoreR} — Black ${scoreB}`;
+      els.winnerSub.textContent = `Final Score — Red: ${scoreR} • Black: ${scoreB}`;
       els.winnerBanner.classList.remove('hidden');
-      els.winnerBanner.classList.add('flex');
     }
 
-    els.rematchBtn.addEventListener('click', () => {
-      const layout = state.boardType === 'random' ? generateRandomBoard() : generateSquareBoard();
-      if (NetworkHooks.socketConnected) {
-        NetworkHooks.emitRematch(state.tableId, layout);
-      } else {
-        startMatch(true, layout);
+    // ---------- Event Listeners ----------
+    els.loginForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      els.loginError.textContent = '';
+
+      const name = els.playerName.value.trim();
+      const rawTable = els.tableInput.value.trim().toLowerCase();
+      const pw = els.tablePassword.value;
+      const boardType = els.boardType.value;
+
+      if (pw !== TABLE_PASSWORD) {
+        AudioFX.reject();
+        els.loginError.textContent = 'Incorrect password.';
+        return;
+      }
+
+      const isSuperUser = rawTable.endsWith('su');
+      const cleanId = rawTable.replace(/su$/, '');
+      if (!/^(770[0-9]|7710)$/.test(cleanId)) {
+        AudioFX.reject();
+        els.loginError.textContent = 'Table must be 7700–7710 (optionally ending in su).';
+        return;
+      }
+
+      state.playerName = name;
+      state.tableId = cleanId;
+      state.isSuperUser = isSuperUser;
+      state.boardType = boardType;
+
+      const sent = NetworkHooks.connectTable({
+        tableId: cleanId,
+        playerName: name,
+        isSuperUser,
+        boardType,
+        password: pw
+      });
+      if (!sent) {
+        enterLocalLobby(name, cleanId, isSuperUser, boardType);
       }
     });
 
-    // ---------- LiveKit Voice Integration ----------
+    els.startNowBtn.addEventListener('click', () => {
+      const layout = buildLayoutForType(state.boardType);
+      if (NetworkHooks.socket && NetworkHooks.socketConnected) {
+        NetworkHooks.emitStartNow(state.tableId, layout);
+      } else {
+        state.useAI = true;
+        startMatch(layout);
+      }
+    });
+
+    els.rematchBtn.addEventListener('click', () => {
+      const layout = buildLayoutForType(state.boardType);
+      if (NetworkHooks.socket && NetworkHooks.socketConnected && !state.useAI) {
+        NetworkHooks.emitRematch(state.tableId, layout);
+      } else {
+        state.firstPlayerColor = state.firstPlayerColor === 'R' ? 'B' : 'R';
+        state.myColor = state.firstPlayerColor;
+        startMatch(layout);
+      }
+    });
+
+    // ---------- LiveKit Voice ----------
     let livekitRoom = null;
 
     async function joinVoiceRoom() {
       try {
         if (!window.LivekitClient) {
-          showToast('LiveKit client SDK failed to load.', 'error');
+          showToast('LiveKit client library failed to load.', 'error');
           return false;
         }
-        els.voiceBtn.textContent = 'Voice: Connecting...';
-        els.voiceBtn.disabled = true;
-
         const resp = await fetch('/api/livekit-token', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            tableId: state.tableId || '7700',
-            playerName: state.playerName || 'Player'
-          })
+          body: JSON.stringify({ tableId: state.tableId, playerName: state.playerName || 'Player' })
         });
-        const data = await resp.json().catch(() => ({}));
+        const data = await resp.json();
         if (!resp.ok || !data.token || !data.url) {
-          showToast(data.error || 'Voice server not configured (missing LiveKit env vars).', 'error');
+          showToast(data.error || 'LiveKit is not configured on server.', 'error');
           return false;
         }
-
-        const room = new window.LivekitClient.Room({
-          adaptiveStream: true,
-          dynacast: true
-        });
-
+        const room = new window.LivekitClient.Room();
         room.on(window.LivekitClient.RoomEvent.TrackSubscribed, (track) => {
           if (track.kind === window.LivekitClient.Track.Kind.Audio) {
             const el = track.attach();
             el.autoplay = true;
+            el.playsInline = true;
             document.body.appendChild(el);
           }
         });
-
+        room.on(window.LivekitClient.RoomEvent.TrackUnsubscribed, (track) => {
+          track.detach().forEach((el) => el.remove());
+        });
         await room.connect(data.url, data.token);
         await room.localParticipant.setMicrophoneEnabled(true);
         livekitRoom = room;
@@ -995,37 +1170,108 @@
         return true;
       } catch (err) {
         console.error('Voice join error:', err);
-        showToast(`Voice error: ${err.message || 'Could not join.'}`, 'error');
+        showToast('Could not join voice chat.', 'error');
         return false;
-      } finally {
-        els.voiceBtn.disabled = false;
       }
     }
 
     async function leaveVoiceRoom() {
-      try {
-        if (livekitRoom) {
-          await livekitRoom.disconnect();
-          livekitRoom = null;
-        }
-      } catch (_) {}
-      showToast('Voice muted.');
+      if (livekitRoom) {
+        try { await livekitRoom.disconnect(); } catch (_) {}
+        livekitRoom = null;
+      }
     }
 
     els.voiceBtn.addEventListener('click', async () => {
-      if (!state.voiceOn) {
-        const ok = await joinVoiceRoom();
-        state.voiceOn = ok;
-      } else {
+      if (state.voiceOn) {
         await leaveVoiceRoom();
         state.voiceOn = false;
+        els.voiceBtn.textContent = 'Voice: Off';
+        els.voiceBtn.classList.remove('btn-active');
+      } else {
+        els.voiceBtn.textContent = 'Connecting...';
+        const ok = await joinVoiceRoom();
+        state.voiceOn = ok;
+        els.voiceBtn.textContent = ok ? 'Voice: On' : 'Voice: Off';
+        els.voiceBtn.classList.toggle('btn-active', ok);
       }
-      els.voiceBtn.textContent = state.voiceOn ? 'Voice: On' : 'Voice: Off';
     });
+
+    // ---------- Live Speech-to-Text Closed Captions (CC) ----------
+    let ccRecognition = null;
+
+    function startCCRecognition() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        showToast('Speech recognition is not supported in this browser (try Chrome or Edge).', 'error');
+        return false;
+      }
+      if (ccRecognition) return true;
+      try {
+        const rec = new SR();
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.lang = 'en-US';
+
+        rec.onresult = (event) => {
+          let transcript = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            transcript += event.results[i][0].transcript;
+          }
+          const clean = transcript.trim();
+          if (clean) {
+            const speaker = state.playerName || 'You';
+            addCC(speaker, clean);
+            NetworkHooks.emitCC(speaker, clean);
+          }
+        };
+
+        rec.onerror = (event) => {
+          console.error('CC recognition error:', event.error);
+          if (event.error === 'not-allowed') {
+            showToast('Microphone permission denied for CC.', 'error');
+            stopCCRecognition();
+            state.ccOn = false;
+            els.ccBtn.textContent = 'CC: Off';
+            els.ccBtn.classList.remove('btn-active');
+          }
+        };
+
+        rec.onend = () => {
+          if (state.ccOn && ccRecognition) {
+            try { rec.start(); } catch (_) {}
+          }
+        };
+
+        rec.start();
+        ccRecognition = rec;
+        addCC('System', 'Listening for speech...');
+        return true;
+      } catch (err) {
+        console.error('CC start error:', err);
+        showToast('Could not start CC microphone.', 'error');
+        return false;
+      }
+    }
+
+    function stopCCRecognition() {
+      if (ccRecognition) {
+        const rec = ccRecognition;
+        ccRecognition = null;
+        try { rec.stop(); } catch (_) {}
+      }
+    }
 
     els.ccBtn.addEventListener('click', () => {
       state.ccOn = !state.ccOn;
+      if (state.ccOn) {
+        const ok = startCCRecognition();
+        if (!ok) state.ccOn = false;
+      } else {
+        stopCCRecognition();
+      }
       els.ccBtn.textContent = state.ccOn ? 'CC: On' : 'CC: Off';
+      els.ccBtn.classList.toggle('btn-active', state.ccOn);
       els.ccBox.classList.toggle('hidden', !state.ccOn);
     });
   </script>

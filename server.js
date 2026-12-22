@@ -96,20 +96,23 @@ app.get('/health', (_req, res) => {
 // Optional LiveKit voice token endpoint
 app.post('/api/livekit-token', async (req, res) => {
   try {
-    if (!LIVEKIT_API_KEY || !LIVEKIT_API_SECRET) {
-      return res.status(503).json({ error: 'LiveKit credentials not configured on server.' });
+    if (!LIVEKIT_API_KEY || !LIVEKIT_API_SECRET || !LIVEKIT_URL) {
+      return res.status(503).json({
+        error: 'LiveKit credentials (LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_URL) are not configured on server.'
+      });
     }
     const { tableId, playerName } = req.body || {};
     if (!tableId || !playerName) {
       return res.status(400).json({ error: 'tableId and playerName are required.' });
     }
+    const cleanId = String(tableId).trim().toLowerCase().replace(/su$/, '');
     const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
       identity: `${playerName}-${Date.now()}`,
       name: playerName
     });
     at.addGrant({
       roomJoin: true,
-      room: `kinlami-${tableId}`,
+      room: `kinlami-${cleanId}`,
       canPublish: true,
       canSubscribe: true
     });

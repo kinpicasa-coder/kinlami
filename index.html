@@ -1069,31 +1069,68 @@
 
     // ---------- LiveKit Voice Chat ----------
     let livekitRoom = null;
+    let voiceBusy = false;
+
+    function resetVoiceUI(label = 'Voice: Off') {
+      state.voiceOn = false;
+      els.voiceBtn.textContent = label;
+      els.voiceBtn.classList.remove('btn-active');
+      els.voiceBtn.disabled = false;
+    }
+
+    async function fetchLivekitTokenWithRetry(retries = 1) {
+      let lastErr = null;
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+          const resp = await fetch('/api/livekit-token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              tableId: state.tableId || '7700',
+              playerName: state.playerName || 'Player'
+            }),
+            signal: controller.signal
+          });
+          clearTimeout(timer);
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.token || !data.url) {
+            throw new Error(data.error || 'Voice server not configured.');
+          }
+          return data;
+        } catch (err) {
+          clearTimeout(timer);
+          lastErr = err;
+          if (attempt < retries) {
+            await new Promise((r) => setTimeout(r, 700));
+          }
+        }
+      }
+      throw lastErr || new Error('Could not reach voice server.');
+    }
 
     async function joinVoiceRoom() {
       if (!window.LivekitClient) {
         showToast('LiveKit SDK not loaded.', 'error');
         return false;
       }
+
+      // Ensure any stale room is completely closed before starting a new join
+      if (livekitRoom) {
+        await leaveVoiceRoom();
+      }
+
+      let room = null;
       try {
-        const resp = await fetch('/api/livekit-token', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            tableId: state.tableId || '7700',
-            playerName: state.playerName || 'Player'
-          })
-        });
-        const data = await resp.json();
-        if (!resp.ok || !data.token || !data.url) {
-          showToast(data.error || 'Voice server not configured.', 'error');
-          return false;
-        }
-        const room = new window.LivekitClient.Room({
+        const data = await fetchLivekitTokenWithRetry(1);
+
+        room = new window.LivekitClient.Room({
           adaptiveStream: false,
           dynacast: false,
           autoSubscribe: true
         });
+
         const attachRemoteAudio = (track, participant) => {
           if (track.kind !== window.LivekitClient.Track.Kind.Audio) return;
           const existing = document.getElementById(`lk-audio-${track.sid}`);
@@ -1121,27 +1158,61 @@
             showToast(`Voice connected with ${participant.name || 'opponent'}`);
           }
         };
+
         room.on(window.LivekitClient.RoomEvent.TrackSubscribed, (track, _pub, participant) => {
           attachRemoteAudio(track, participant);
         });
         room.on(window.LivekitClient.RoomEvent.TrackUnsubscribed, (track) => {
           track.detach().forEach((el) => el.remove());
         });
+        room.on(window.LivekitClient.RoomEvent.Reconnecting, () => {
+          els.voiceBtn.textContent = 'Reconnecting...';
+        });
+        room.on(window.LivekitClient.RoomEvent.Reconnected, () => {
+          if (state.voiceOn) els.voiceBtn.textContent = 'Voice: On';
+        });
+        room.on(window.LivekitClient.RoomEvent.Disconnected, () => {
+          if (livekitRoom === room) {
+            livekitRoom = null;
+            document.querySelectorAll('audio[id^="lk-audio-"]').forEach((el) => el.remove());
+            resetVoiceUI('Voice: Off');
+          }
+        });
+
         await room.connect(data.url, data.token);
         await room.startAudio().catch(() => {});
+
         // Attach any remote audio tracks already present in the room
         room.remoteParticipants.forEach((p) => {
           p.audioTrackPublications.forEach((pub) => {
             if (pub.isSubscribed && pub.track) attachRemoteAudio(pub.track, p);
           });
         });
-        await room.localParticipant.setMicrophoneEnabled(true);
+
+        try {
+          await room.localParticipant.setMicrophoneEnabled(true);
+        } catch (micErr) {
+          console.error('Microphone error:', micErr);
+          livekitRoom = room;
+          await leaveVoiceRoom();
+          const denied = micErr && (micErr.name === 'NotAllowedError' || micErr.name === 'PermissionDeniedError');
+          showToast(
+            denied ? 'Microphone permission denied. Allow mic access and try again.' : 'Could not access microphone.',
+            'error'
+          );
+          return false;
+        }
+
         livekitRoom = room;
         showToast('Joined voice chat!');
         return true;
       } catch (err) {
         console.error('Voice join error:', err);
-        showToast('Could not join voice chat.', 'error');
+        if (room) {
+          livekitRoom = room;
+          await leaveVoiceRoom();
+        }
+        showToast(err?.message || 'Could not join voice chat. Please try again.', 'error');
         return false;
       }
     }
@@ -1172,17 +1243,28 @@
     }
 
     els.voiceBtn.addEventListener('click', async () => {
-      if (state.voiceOn) {
-        await leaveVoiceRoom();
-        state.voiceOn = false;
-        els.voiceBtn.textContent = 'Voice: Off';
-        els.voiceBtn.classList.remove('btn-active');
-      } else {
-        els.voiceBtn.textContent = 'Connecting...';
-        const ok = await joinVoiceRoom();
-        state.voiceOn = ok;
-        els.voiceBtn.textContent = ok ? 'Voice: On' : 'Voice: Off';
-        els.voiceBtn.classList.toggle('btn-active', ok);
+      if (voiceBusy) return;
+      voiceBusy = true;
+      els.voiceBtn.disabled = true;
+      try {
+        if (state.voiceOn) {
+          els.voiceBtn.textContent = 'Disconnecting...';
+          await leaveVoiceRoom();
+          resetVoiceUI('Voice: Off');
+        } else {
+          els.voiceBtn.textContent = 'Connecting...';
+          const ok = await joinVoiceRoom();
+          if (ok) {
+            state.voiceOn = true;
+            els.voiceBtn.textContent = 'Voice: On';
+            els.voiceBtn.classList.add('btn-active');
+          } else {
+            resetVoiceUI('Voice: Off');
+          }
+        }
+      } finally {
+        els.voiceBtn.disabled = false;
+        voiceBusy = false;
       }
     });
 

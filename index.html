@@ -191,6 +191,10 @@
       border: 2px solid transparent;
       font-weight: 700;
     }
+    .score-pill .dot {
+      margin-right: 0;
+      flex-shrink: 0;
+    }
     .score-pill.active-turn { border-color: var(--accent); box-shadow: 0 0 14px rgba(245, 158, 11, 0.3); }
     .score-num { font-size: 1.25rem; color: var(--accent); }
     .marbles-left { font-size: 0.78rem; color: var(--muted); font-weight: 500; }
@@ -389,6 +393,7 @@
 
       <div class="controls">
         <button id="voiceBtn" class="btn btn-secondary btn-sm">Voice: Off</button>
+        <button id="leaveTableBtn" class="btn btn-secondary btn-sm">Leave Table</button>
       </div>
 
       <div id="pillB" class="score-pill">
@@ -603,6 +608,7 @@
       scoreR: document.getElementById('scoreR'),
       scoreB: document.getElementById('scoreB'),
       voiceBtn: document.getElementById('voiceBtn'),
+      leaveTableBtn: document.getElementById('leaveTableBtn'),
       boardStage: document.getElementById('boardStage'),
       panelsLayer: document.getElementById('panelsLayer'),
       holesLayer: document.getElementById('holesLayer'),
@@ -1182,6 +1188,30 @@
         els.voiceBtn.classList.toggle('btn-active', ok);
       }
     });
+
+    async function leaveTable() {
+      clearInterval(state.localTimer);
+      if (state.voiceOn || livekitRoom) {
+        await leaveVoiceRoom();
+        state.voiceOn = false;
+        els.voiceBtn.textContent = 'Voice: Off';
+        els.voiceBtn.classList.remove('btn-active');
+      }
+      if (NetworkHooks.socket) {
+        try { NetworkHooks.socket.disconnect(); } catch (_) {}
+        NetworkHooks.socket = null;
+        NetworkHooks.socketConnected = false;
+        NetworkHooks.pendingJoin = null;
+      }
+      state.gameOver = false;
+      els.winnerBanner.classList.add('hidden');
+      els.gameScreen.classList.add('hidden');
+      els.lobbyScreen.classList.add('hidden');
+      els.loginScreen.classList.remove('hidden');
+      showToast('You left the table.');
+    }
+
+    els.leaveTableBtn.addEventListener('click', leaveTable);
   </script>
 </body>
 </html>

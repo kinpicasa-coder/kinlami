@@ -1155,12 +1155,16 @@
           return false;
         }
         const room = new window.LivekitClient.Room({
-          adaptiveStream: true,
-          dynacast: true
+          adaptiveStream: false,
+          dynacast: false,
+          autoSubscribe: true
         });
-        const attachRemoteAudio = (track) => {
+        const attachRemoteAudio = (track, participant) => {
           if (track.kind !== window.LivekitClient.Track.Kind.Audio) return;
+          const existing = document.getElementById(`lk-audio-${track.sid}`);
+          if (existing) existing.remove();
           const el = track.attach();
+          el.id = `lk-audio-${track.sid}`;
           el.autoplay = true;
           el.playsInline = true;
           el.muted = false;
@@ -1178,8 +1182,13 @@
             };
             document.addEventListener('click', unlock);
           });
+          if (participant) {
+            showToast(`Voice connected with ${participant.name || 'opponent'}`);
+          }
         };
-        room.on(window.LivekitClient.RoomEvent.TrackSubscribed, attachRemoteAudio);
+        room.on(window.LivekitClient.RoomEvent.TrackSubscribed, (track, _pub, participant) => {
+          attachRemoteAudio(track, participant);
+        });
         room.on(window.LivekitClient.RoomEvent.TrackUnsubscribed, (track) => {
           track.detach().forEach((el) => el.remove());
         });
@@ -1188,7 +1197,7 @@
         // Attach any remote audio tracks already present in the room
         room.remoteParticipants.forEach((p) => {
           p.audioTrackPublications.forEach((pub) => {
-            if (pub.isSubscribed && pub.track) attachRemoteAudio(pub.track);
+            if (pub.isSubscribed && pub.track) attachRemoteAudio(pub.track, p);
           });
         });
         await room.localParticipant.setMicrophoneEnabled(true);
@@ -1200,6 +1209,32 @@
         showToast('Could not join voice chat.', 'error');
         return false;
       }
+    }
+
+    async function leaveVoiceRoom() {
+      if (livekitRoom) {
+        const room = livekitRoom;
+        livekitRoom = null;
+        try {
+          await room.localParticipant.setMicrophoneEnabled(false);
+        } catch (_) {}
+        try {
+          for (const pub of room.localParticipant.audioTrackPublications.values()) {
+            if (pub.track) {
+              try { await room.localParticipant.unpublishTrack(pub.track, true); } catch (_) {}
+              try { pub.track.stop(); } catch (_) {}
+              if (pub.track.mediaStreamTrack) {
+                try { pub.track.mediaStreamTrack.stop(); } catch (_) {}
+              }
+            }
+          }
+        } catch (_) {}
+        try {
+          await room.disconnect(true);
+        } catch (_) {}
+      }
+      document.querySelectorAll('audio[id^="lk-audio-"]').forEach((el) => el.remove());
+    }
     }
 
     async function leaveVoiceRoom() {

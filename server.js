@@ -140,6 +140,11 @@ io.on('connection', (socket) => {
 
     const table = getOrCreateTable(cleanId);
 
+    if (table.started && socket.id !== table.suSocketId && socket.id !== table.playerSocketId) {
+      socket.emit('join_error', { message: `Table ${cleanId} already has a game in progress.` });
+      return;
+    }
+
     if (isSuperUser && table.suSocketId && table.suSocketId !== socket.id) {
       socket.emit('join_error', { message: `Table ${cleanId} already has a Super User.` });
       return;

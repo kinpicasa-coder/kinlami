@@ -967,7 +967,7 @@
       renderBoard();
       updateScores();
 
-      if (state.marblesLeft.R === 0 || state.marblesLeft.B === 0 || getLegalMoves().length === 0) {
+      if ((state.marblesLeft.R === 0 && state.marblesLeft.B === 0) || getLegalMoves().length === 0) {
         endGame();
         return;
       }
@@ -1244,6 +1244,10 @@
 
     els.voiceBtn.addEventListener('click', async () => {
       if (voiceBusy) return;
+      if (!state.voiceOn && (state.useAI || state.players.length < 2)) {
+        showToast('Voice chat is only available with 2 real players in the game.', 'error');
+        return;
+      }
       voiceBusy = true;
       els.voiceBtn.disabled = true;
       try {

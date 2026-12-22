@@ -1177,7 +1177,12 @@
 
     async function leaveVoiceRoom() {
       if (livekitRoom) {
-        try { await livekitRoom.disconnect(); } catch (_) {}
+        try {
+          await livekitRoom.localParticipant.setMicrophoneEnabled(false);
+        } catch (_) {}
+        try {
+          await livekitRoom.disconnect();
+        } catch (_) {}
         livekitRoom = null;
       }
     }
@@ -1210,19 +1215,19 @@
       try {
         const rec = new SR();
         rec.continuous = true;
-        rec.interimResults = true;
+        rec.interimResults = false;
         rec.lang = 'en-US';
 
         rec.onresult = (event) => {
-          let transcript = '';
           for (let i = event.resultIndex; i < event.results.length; i++) {
-            transcript += event.results[i][0].transcript;
-          }
-          const clean = transcript.trim();
-          if (clean) {
-            const speaker = state.playerName || 'You';
-            addCC(speaker, clean);
-            NetworkHooks.emitCC(speaker, clean);
+            const res = event.results[i];
+            if (!res.isFinal) continue;
+            const clean = res[0].transcript.trim();
+            if (clean) {
+              const speaker = state.playerName || 'You';
+              addCC(speaker, clean);
+              NetworkHooks.emitCC(speaker, clean);
+            }
           }
         };
 
